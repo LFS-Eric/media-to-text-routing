@@ -1,60 +1,100 @@
 # media-to-text-routing
 
-把视频或录音转成长期可保存、可搜索、可阅读的文字资产。
+Agent Skill for turning audio and video into durable text assets.
 
-## 这是什么
+This Skill routes media-to-text work across YouTube, Bilibili, Douyin, Xiaoetong, and local recordings. It is designed to produce readable Markdown transcripts, and for local recordings can also preserve timestamped JSONL.
 
-这是一个 Agent Skill，可以安装到 Codex，也可以安装到 Claude Code。
+The default transcription route is Baidu Netdisk Listen Note. If Baidu Listen Note is unavailable, the workflow stops instead of falling back to local ASR.
 
-Codex 加载的是：
+## Supported Agents
+
+This repository can be installed as a Skill for:
+
+- Codex
+- Claude Code
+
+Install locations:
 
 ```text
-~/.codex/skills/media-to-text-routing/SKILL.md
+Codex:       ~/.codex/skills/media-to-text-routing/SKILL.md
+Claude Code: ~/.claude/skills/media-to-text-routing/SKILL.md
 ```
 
-Claude Code 加载的是：
+## Ask Your Agent To Install It
+
+You can give this prompt to Codex or Claude Code:
 
 ```text
-~/.claude/skills/media-to-text-routing/SKILL.md
+Install the Agent Skill from https://github.com/LFS-Eric/media-to-text-routing.
+
+Use the correct local skills directory for this agent:
+- Codex: ~/.codex/skills/media-to-text-routing
+- Claude Code: ~/.claude/skills/media-to-text-routing
+
+After installation, run scripts/setup.py and scripts/doctor.py.
+Do not commit or print any cookies, tokens, browser sessions, local media files, or private config.
 ```
 
-GitHub 仓库只是分发源码。安装到本机后，Skill 通过本机配置文件知道工作区和输出目录。
+## Manual Installation
 
-## 安装
-
-Codex：
+Codex:
 
 ```bash
+git clone https://github.com/LFS-Eric/media-to-text-routing.git
 mkdir -p ~/.codex/skills
 cp -R media-to-text-routing ~/.codex/skills/media-to-text-routing
 python3 ~/.codex/skills/media-to-text-routing/scripts/setup.py
 python3 ~/.codex/skills/media-to-text-routing/scripts/doctor.py
 ```
 
-Claude Code：
+Claude Code:
 
 ```bash
+git clone https://github.com/LFS-Eric/media-to-text-routing.git
 mkdir -p ~/.claude/skills
 cp -R media-to-text-routing ~/.claude/skills/media-to-text-routing
 python3 ~/.claude/skills/media-to-text-routing/scripts/setup.py
 python3 ~/.claude/skills/media-to-text-routing/scripts/doctor.py
 ```
 
-## 第一次使用
-
-```bash
-python3 scripts/setup.py
-python3 scripts/doctor.py
-```
-
-Windows 如果 `python3` 不存在，先试：
+Windows users can try:
 
 ```powershell
 py -3.11 scripts/setup.py
 py -3.11 scripts/doctor.py
 ```
 
-默认会创建：
+## Requirements
+
+Verified environment:
+
+```text
+macOS + Python 3.10+ + ffmpeg + Baidu Netdisk login
+```
+
+Windows support is currently limited to:
+
+```text
+Windows 11 + Python 3.10+ + Chrome + ffmpeg + Baidu Netdisk login
+```
+
+Install ffmpeg if missing:
+
+```bash
+# macOS
+brew install ffmpeg
+```
+
+```powershell
+# Windows
+winget install Gyan.FFmpeg
+```
+
+`setup.py` installs Python dependencies such as `yt-dlp` into the Skill's local `.venv`.
+
+## Workspace Layout
+
+The default workspace is:
 
 ```text
 ~/Desktop/media to text/
@@ -64,57 +104,42 @@ py -3.11 scripts/doctor.py
     └── 录音/
 ```
 
-本机配置写到：
+Private local configuration is stored at:
 
 ```text
 ~/.media-to-text-routing/config.json
 ```
 
-这个文件不进 GitHub。每个人电脑路径不一样，所以公开仓库只提供 `config.example.json`。
+This file is not committed. Use `config.example.json` as the public template.
 
-## 运行环境
+## Routing Rules
 
-已验证环境：
+- Download-only requests save media to `~/Downloads`.
+- Transcript workflows place temporary media and intermediate files under `<workspace>/_tmp/`.
+- Final text assets go under `<workspace>/已校对/`.
+- Baidu Netdisk Listen Note is the only transcription engine.
+- If Baidu Listen Note cannot run, stop and explain the blocker.
+- Do not use Whisper, faster-whisper, MLX Whisper, or other local ASR as fallback.
 
-```text
-macOS + Python 3.10+ + ffmpeg + 百度网盘可用登录态
-```
+## Validation
 
-Windows 第一版支持范围：
-
-```text
-Windows 11 + Python 3.10+ + Chrome + ffmpeg + 百度网盘可用登录态
-```
-
-Windows 缺 Python 时，先安装 Python 3.11+。
-
-Windows 缺 ffmpeg 时，先运行：
-
-```powershell
-winget install Gyan.FFmpeg
-```
-
-macOS 缺 ffmpeg 时，先运行：
+Run before use:
 
 ```bash
-brew install ffmpeg
+python3 scripts/setup.py
+python3 scripts/doctor.py
 ```
 
-`yt-dlp` 和抖音下载依赖由 `setup.py` 安装到 Skill 自己的 `.venv` 里。
+Run before publishing changes:
 
-百度网盘必须由用户自己登录。Windows 暂不读取百度网盘桌面客户端 Cookie；优先走 BaiduPCS-Go 已登录状态或 Chrome 网页登录状态。百度不可用时停止任务，不切本地 ASR。
+```bash
+python3 scripts/validate_package_safety.py
+python3 -m py_compile scripts/*.py
+```
 
-## 默认规则
+## Safety
 
-- 用户明确要下载视频或音频：默认放 `~/Downloads`。
-- 转文稿过程里的临时视频、音频、字幕、状态：放 `<工作区>/_tmp/`。
-- 最终文稿：放 `<工作区>/已校对/`。
-- 转写引擎固定为百度网盘听记。
-- 百度听记不可用时停止任务，不切本地 ASR。
-
-## 安全
-
-不要提交：
+Do not commit:
 
 ```text
 .venv/
@@ -129,18 +154,12 @@ Login Data
 *.m4a
 *.mp3
 *.wav
+*.cookie
+*.token
 ```
 
-发布前运行：
+Baidu Netdisk login must be completed by the local user. Do not paste cookies, passwords, tokens, or browser session data into chat, code, logs, or public files.
 
-```bash
-python3 scripts/validate_package_safety.py
-```
+## License Notes
 
-## README 和 evals 是干什么的
-
-`SKILL.md` 是 Agent 调用 Skill 的核心。
-
-`README.md` 是给人看的安装说明。Agent 平时不会自动读它。
-
-`evals/` 是测试题，用来检查 Skill 是否会选错路线。日常调用可以不用；维护或发布前再看。
+The vendored Douyin client pieces are kept under `vendor/douyin-downloader/` with their original MIT license. Optional upstream components unrelated to this Skill, including local transcription utilities, server code, tests, and media assets, are intentionally excluded.
