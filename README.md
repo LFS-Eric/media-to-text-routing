@@ -4,10 +4,18 @@
 
 ## 这是什么
 
-这是 Codex Skill。Codex 真正加载的是：
+这是一个 Agent Skill，可以安装到 Codex，也可以安装到 Claude Code。
+
+Codex 加载的是：
 
 ```text
 ~/.codex/skills/media-to-text-routing/SKILL.md
+```
+
+Claude Code 加载的是：
+
+```text
+~/.claude/skills/media-to-text-routing/SKILL.md
 ```
 
 GitHub 仓库只是分发源码。安装到本机后，Skill 通过本机配置文件知道工作区和输出目录。
@@ -131,8 +139,8 @@ python3 scripts/validate_package_safety.py
 
 ## README 和 evals 是干什么的
 
-`SKILL.md` 是 Codex 调用 Skill 的核心。
+`SKILL.md` 是 Agent 调用 Skill 的核心。
 
-`README.md` 是给人看的安装说明。Codex 平时不会自动读它。
+`README.md` 是给人看的安装说明。Agent 平时不会自动读它。
 
 `evals/` 是测试题，用来检查 Skill 是否会选错路线。日常调用可以不用；维护或发布前再看。
