@@ -1,0 +1,81 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install validation dependencies
+        run: python -m pip install --upgrade pyyaml
+
+      - name: Run package safety check
+        run: python3 scripts/validate_package_safety.py
+
+      - name: Compile Python scripts
+        run: python3 -m py_compile scripts/*.py
+
+      - name: Validate source card example
+        run: python3 scripts/validate_source_cards.py templates/source_cards.example.jsonl
+
+      - name: Validate transcript queue example
+        run: python3 scripts/validate_source_cards.py --queue templates/transcript_queue.example.jsonl
+
+      - name: Validate YAML files
+        run: |
+          python3 - <<'PY'
+          import yaml
+          from pathlib import Path
+
+          for path in sorted(Path("evals").glob("*.yaml")):
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+              print(f"valid yaml: {path}")
+          PY
+
+      - name: Validate Codex agent TOML files
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          required = {"name", "description", "developer_instructions"}
+          for path in sorted(Path("agent-adapters/codex/.codex/agents").glob("*.toml")):
+              data = tomllib.loads(path.read_text(encoding="utf-8"))
+              missing = required - set(data)
+              if missing:
+                  raise SystemExit(f"{path}: missing {sorted(missing)}")
+              print(f"valid toml: {path}")
+          PY
+
+      - name: Validate Claude agent frontmatter
+        run: |
+          python3 - <<'PY'
+          import yaml
+          from pathlib import Path
+
+          required = {"name", "description"}
+          for path in sorted(Path("agent-adapters/claude/.claude/agents").glob("*.md")):
+              text = path.read_text(encoding="utf-8")
+              if not text.startswith("---\n"):
+                  raise SystemExit(f"{path}: missing YAML frontmatter")
+              try:
+                  frontmatter = text.split("---\n", 2)[1]
+              except IndexError:
+                  raise SystemExit(f"{path}: malformed YAML frontmatter")
+              data = yaml.safe_load(frontmatter) or {}
+              missing = required - set(data)
+              if missing:
+                  raise SystemExit(f"{path}: missing {sorted(missing)}")
+              print(f"valid claude agent: {path}")
+          PY

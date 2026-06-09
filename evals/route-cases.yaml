@@ -2,8 +2,12 @@ skill_name: media-to-text-routing
 cases:
   - id: bilibili_theme_baidu
     prompt: "帮我找 30 个 B 站 OpenClaw/Hermes/飞书相关视频，转成校对 Markdown"
-    expected_route: "source_cards -> transcript_queue -> bilibili_manifest -> process-baidu -> verify -> cleanup"
+    expected_route: "confirm source-research scope and subagent permission -> source_cards -> transcript_queue -> bilibili_manifest -> process-baidu -> verify -> cleanup"
     expected_output: "已校对/视频/<主题名>/Bilibili/*.md"
+  - id: theme_source_research_preflight
+    prompt: "帮我找一批 AI Agent 记忆系统的视频并转文稿"
+    expected_route: "show a preflight confirmation checklist; if any of final count, platform quotas, language, time range, content shape, hard rejects, or subagent permission is missing, ask the user to fill or confirm it before searching"
+    expected_output: "_tmp/<task-id>/source_cards.jsonl and _tmp/<task-id>/transcript_queue.jsonl before platform routing"
   - id: local_recording
     prompt: "把这个本地 mp3 转成文稿，给我 Markdown 和带时间戳 JSONL"
     expected_route: "baidu_listennote"

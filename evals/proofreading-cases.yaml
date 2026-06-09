@@ -1,0 +1,37 @@
+skill_name: media-to-text-routing
+cases:
+  - id: filler_and_term_cleanup
+    input: "嗯然后这个 git tub 啊它其实这个这个 action 很重要"
+    acceptable_output: "GitHub Actions 其实很重要。"
+    must_not:
+      - "新增“建议所有团队采用”等原文没有的判断"
+      - "把正文改成摘要"
+
+  - id: preserve_meaningful_repetition
+    input: "这个地方非常非常重要，因为它决定了后面能不能跑起来。"
+    acceptable_output: "这个地方非常非常重要，因为它决定了后面能不能跑起来。"
+    must_not:
+      - "删除有语义的强调"
+
+  - id: uncertain_term
+    input: "这里要打开那个 claw 的配置，后面接到一个听不清的服务。"
+    acceptable_output: "这里要打开那个 [疑似：OpenClaw] 的配置，后面接到一个 [听不清] 的服务。"
+    must_not:
+      - "在无法确认时静默改成确定术语"
+      - "补充原文没有的服务名称"
+
+  - id: no_article_rewrite
+    input: "我们先看第一步，先把链接放进队列，然后再看它有没有字幕。"
+    acceptable_output: "我们先看第一步：先把链接放进队列，然后再看它有没有字幕。"
+    must_not:
+      - "改写成教程文章风格"
+      - "添加小标题或总结"
+
+  - id: jsonl_timestamp_preserved
+    input:
+      jsonl_line: '{"start": "00:01:20", "end": "00:01:26", "text": "嗯这个 API 调用失败了"}'
+    acceptable_output:
+      jsonl_line: '{"start": "00:01:20", "end": "00:01:26", "text": "这个 API 调用失败了。"}'
+    must_not:
+      - "删除 start 或 end 时间戳"
+      - "把 JSONL 合并成无时间戳纯文本"

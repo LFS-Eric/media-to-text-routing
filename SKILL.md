@@ -32,6 +32,8 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 
 如果用户只是说“下载这个视频”“临时保存一下”，默认只下载到 `~/Downloads`，不要擅自升级成转文稿项目。
 
+如果用户要“帮我找某主题的视频再转文稿”，先读 `references/video-source-research.md`，并在开始前确认找源范围、平台配额、时间范围、硬筛选标准和是否允许调用 subagents。用户没有明确同意调用 subagents 时，不要直接调用；先说明调用与不调用的区别。
+
 ## 默认配置
 
 默认配置：
@@ -97,6 +99,10 @@ baidu_netdisk_listennote
 
 路线不确定时再读：`references/route-table.md`。
 
+主题找源必须读：`references/video-source-research.md` 和 `references/source-card-contract.md`。
+
+转写结果进入最终 Markdown 前必须按 `references/proofreading-rules.md` 做清洗与校对；校对只修可读性、术语、断句和明显识别错误，不改写、不总结、不新增观点。
+
 ## 交付规则
 
 状态用目录表达，不写进文件名。
@@ -148,31 +154,31 @@ Login Data
 
 默认已把百度网盘听记视为授权路线：可以在支持的平台读取本机百度网盘登录态到内存，并上传派生音频做听记。macOS 支持读取 `BaiduNetdisk.app` 登录态；Windows 暂不承诺读取百度网盘桌面客户端 Cookie，优先使用 BaiduPCS-Go 或 Chrome 网页登录态。不要让用户把 Cookie、密码、token 粘贴进聊天、代码或文档。
 
-本机默认不允许本地 ASR fallback。百度听记不可用时停止，不要换成本地转写。
+默认配置不允许本地 ASR fallback。百度听记不可用时停止，不要换成本地转写。
 
 不绕过付费墙、DRM 或访问控制。小鹅通路线默认建立在用户已有课程权限上。
 
 ## 执行入口
 
-优先使用 Skill 内置入口，不依赖旧项目目录：
+优先使用 Skill 内置入口，不依赖旧项目目录。下面的 `<skill-root>` 指当前 Agent 安装这个 Skill 的目录，例如 Codex 的 `~/.codex/skills/media-to-text-routing` 或 Claude Code 的 `~/.claude/skills/media-to-text-routing`：
 
 ```text
-~/.codex/skills/media-to-text-routing/scripts/baidu_listennote_pipeline.py
-~/.codex/skills/media-to-text-routing/scripts/bilibili_pipeline.py
-~/.codex/skills/media-to-text-routing/scripts/douyin_batch_to_markdown.py
-~/.codex/skills/media-to-text-routing/scripts/validate_source_cards.py
+<skill-root>/scripts/baidu_listennote_pipeline.py
+<skill-root>/scripts/bilibili_pipeline.py
+<skill-root>/scripts/douyin_batch_to_markdown.py
+<skill-root>/scripts/validate_source_cards.py
 ```
 
 执行前先跑：
 
 ```bash
-python3 ~/.codex/skills/media-to-text-routing/scripts/doctor.py
+python3 <skill-root>/scripts/doctor.py
 ```
 
 打包或复制 Skill 前先跑：
 
 ```bash
-python3 ~/.codex/skills/media-to-text-routing/scripts/validate_package_safety.py
+python3 <skill-root>/scripts/validate_package_safety.py
 ```
 
 实现细节见：`references/implementation-pointers.md`。
@@ -191,6 +197,6 @@ python3 ~/.codex/skills/media-to-text-routing/scripts/validate_package_safety.py
 ## 不适用场景
 
 - 用户只是要下载/保存视频文件。
-- 已经有文稿，用户要教材化、截图、DOCX 或同步飞书；交给 `video-to-textbook`。
+- 已经有文稿，用户要教材化、截图、DOCX 或同步飞书；这不是本 Skill 范围，交给相应的文稿整理或文档导出流程。
 - 用户只想找候选链接，不转写；先走视频来源研究。
 - 和音视频转文字资产无关的任务。
