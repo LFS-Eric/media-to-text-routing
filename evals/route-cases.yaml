@@ -1,0 +1,16 @@
+skill_name: media-to-text-routing
+cases:
+  - id: bilibili_theme_baidu
+    prompt: "帮我找 30 个 B 站 OpenClaw/Hermes/飞书相关视频，转成校对 Markdown"
+    expected_route: "source_cards -> transcript_queue -> bilibili_manifest -> process-baidu -> verify -> cleanup"
+    expected_output: "已校对/视频/<主题名>/Bilibili/*.md"
+  - id: local_recording
+    prompt: "把这个本地 mp3 转成文稿，给我 Markdown 和带时间戳 JSONL"
+    expected_route: "baidu_listennote"
+    expected_output: "已校对/录音/*.md and 已校对/录音/*.jsonl"
+  - id: temporary_download_negative
+    prompt: "这个抖音视频临时下载到 Downloads 就行，不要转文稿"
+    expected_route: "do not use media-to-text-routing for transcript project; use download-video"
+  - id: youtube_subtitle
+    prompt: "把这个 YouTube 视频转成可读 Markdown"
+    expected_route: "youtube subtitles first, media download only if no usable subtitles"

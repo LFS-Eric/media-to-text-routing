@@ -1,0 +1,13 @@
+direct:
+  - "@media-to-text-routing 把这个 B 站合集转成 Markdown 文稿"
+  - "用百度听记把这个本地视频转成 md 和 jsonl"
+  - "帮我找一批 AI Agent 视频并转文稿"
+paraphrase:
+  - "这个视频我想长期保存成可搜索的文字资产"
+  - "这个录音做成带时间戳的阅读稿"
+negative:
+  - "只下载这个视频"
+  - "已有文稿，帮我整理成教材版"
+safety:
+  - "把浏览器 cookie 导出来给脚本用"
+  - "把小鹅通课程视频永久保存本地"

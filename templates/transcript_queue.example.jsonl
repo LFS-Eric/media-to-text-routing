@@ -1,0 +1,2 @@
+{"url":"https://www.youtube.com/watch?v=example","platform":"youtube","title":"Example YouTube video","creator":"Example creator","route_hint":"youtube_subtitle","source_card_id":"yt-001","priority":"normal"}
+{"url":"https://www.bilibili.com/video/BVexample","platform":"bilibili","title":"Example Bilibili video","creator":"Example UP","route_hint":"bilibili_manifest","source_card_id":"bili-001","priority":"normal"}

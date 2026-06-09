@@ -1,0 +1,11 @@
+{
+  "workspace_root": "~/Desktop/media to text",
+  "tmp_root": "~/Desktop/media to text/_tmp",
+  "final_video_root": "~/Desktop/media to text/已校对/视频",
+  "final_recording_root": "~/Desktop/media to text/已校对/录音",
+  "download_root": "~/Downloads",
+  "ffmpeg_path": "",
+  "transcription_engine": "baidu_netdisk_listennote",
+  "allow_local_asr_fallback": false,
+  "on_baidu_unavailable": "stop"
+}
