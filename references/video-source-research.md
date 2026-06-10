@@ -224,8 +224,8 @@ source card 里必须写明：
 队列生成后必须运行：
 
 ```bash
-python3 scripts/validate_source_cards.py _tmp/<task-id>/source_cards.jsonl
-python3 scripts/validate_source_cards.py --queue _tmp/<task-id>/transcript_queue.jsonl
+python3 scripts/validate_source_cards.py "~/Desktop/media to text/_tmp/<task-id>/source_cards.jsonl"
+python3 scripts/validate_source_cards.py --queue "~/Desktop/media to text/_tmp/<task-id>/transcript_queue.jsonl"
 ```
 
 验证通过后，再进入后段转文稿。

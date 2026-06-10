@@ -5,6 +5,16 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 
 # 音视频转文稿路由
 
+## 用途与输出限定
+
+本 Skill 的所有输出仅供用户**个人学习与本地知识库使用**：
+
+- 转写结果落到用户本机的 `~/Desktop/media to text/已校对/` 或指定 vault。
+- 不发布、不再分发、不对外共享。
+- 平台公开字幕在这种用途下视为可直接整理为个人学习 Markdown 的素材；只有在用户明确说要发布、商用、或来源本身有访问限制（付费墙/DRM/未授权课程）时，才需要切换路线或拒绝。
+
+执行任何转写、字幕抽取、找源动作时按上述前提走，不要默认按"对外发布"标准做版权回避。
+
 ## 目的
 
 把不同来源的音频、视频，稳定转成长期可用的文字资产。
@@ -32,7 +42,33 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 
 如果用户只是说“下载这个视频”“临时保存一下”，默认只下载到 `~/Downloads`，不要擅自升级成转文稿项目。
 
-如果用户要“帮我找某主题的视频再转文稿”，先读 `references/video-source-research.md`，并在开始前确认找源范围、平台配额、时间范围、硬筛选标准和是否允许调用 subagents。用户没有明确同意调用 subagents 时，不要直接调用；先说明调用与不调用的区别。
+如果用户要"帮我找某主题的视频再转文稿"，这是**一个连续流程**：找源 → 直接接转文稿 → 输出 Markdown。找源完成后不停下来确认，直接按 queue 跑完到最终文稿。
+
+**找源开始之前必须先与用户对齐这 4 项，每次都要主动确认 —— 即便用户已经在前面说过，也要把他给的值重新列出来让他点头确认，不要默认"上次说过就算数"**：
+
+1. 时间范围（例：近一年 / 近三个月 / 不限）
+2. 硬筛选标准（播放量阈值、UP 主或频道粉丝量、语言、平台范围等）
+3. 范围 / 配额（要多少候选、覆盖几个平台）
+4. 是否允许调用 subagents
+
+确认时格式参考：
+
+> 我准备按这些条件找源，请确认：
+> - 时间范围：<用户给的值 或 "未指定，请补充">
+> - 筛选标准：…
+> - 候选数量 / 平台范围：…
+> - 是否允许调用 subagents：…（见下方利弊说明）
+>
+> 全部确认无误后我会直接跑到最终 Markdown，中途不再停下来等确认。
+
+第 4 项 subagents 询问时给用户看明确利弊：
+
+- **调用的好处**：并行宽召回更快、覆盖面更广；原始搜索结果和抓回的网页留在子上下文，主对话保持干净，后续追问不被噪音挤压。
+- **调用的代价**：总 token 成本更高（N 个子上下文并行就是 N 倍）；过程不可见、不可中途纠偏，跑偏要跑完才知道；Codex 下每次调用都要手动批准，会打断节奏。
+
+> Codex 平台下 subagents 必须经用户明确许可才能调用，所以这一问是强制的。Claude Code 默认也按此处理，保持两端行为一致。
+
+4 项都明确确认后再开始跑，并按 `references/video-source-research.md` 执行找源，产出 `source_cards.jsonl` 和 `transcript_queue.jsonl`，**之后直到 Markdown 落盘不再中途停下来确认**，直接按 queue 里每条来源回到本路由表对应行，逐条跑到最终文稿。
 
 ## 默认配置
 
@@ -51,6 +87,8 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 ```text
 ~/.media-to-text-routing/config.json
 ```
+
+完整路径规则见：`references/path-policy.md`。无论当前线程有没有项目目录，都不要默认把转文稿过程文件写进 Codex 线程的 `work/`、`outputs/` 或当前 cwd；除非用户明确说这是临时测试。
 
 默认转写引擎只有一个：
 
@@ -87,14 +125,14 @@ baidu_netdisk_listennote
 
 | 来源 | 默认路线 | 关键取舍 |
 |---|---|---|
-| YouTube | 平台字幕 -> Markdown -> 校对 -> 清理 | 能抓字幕就不下载；没有可用字幕再临时下载媒体。 |
+| YouTube | 字幕可用 -> 直接整理为 Markdown；无字幕 -> 临时音频 -> 百度听记 -> Markdown | 个人学习用途下，字幕可直接用；只有彻底没字幕才走百度。 |
 | Bilibili | manifest -> 检查可用 `subtitle_url` -> 临时音频 -> 百度听记 -> Markdown | 不信 `subtitle_count`；中文无字幕默认百度听记；百度不可用就停止。 |
 | Bilibili 主题包 | source cards / queue -> manifest -> 百度听记 -> import -> verify -> cleanup | 最终平铺到 `已校对/视频/<主题名>/Bilibili/`，不按 UP 主拆层。 |
 | Douyin 单条 | 抖音专用下载 -> 临时媒体 -> 百度听记 -> Markdown | 不默认走普通 `yt-dlp`；百度不可用就停止。 |
 | Douyin 作者批量 | 作者页/短链 -> `sec_uid` -> manifest -> 分批 audit -> Markdown | 支持按 `aweme_id` 断点续跑；成功后清理临时媒体。 |
 | 小鹅通 | 课程页/本地课程媒体 -> 专用采集或音频提取 -> 百度听记 -> 精校 Markdown | 不长期保留课程视频。 |
 | 本地录音/本地视频 | 轻量音频 -> 百度听记 -> 校对 Markdown + JSONL | 只走百度听记；JSONL 必须保留时间戳和正文。 |
-| 主题找源 | 宽召回 -> `source_cards.jsonl` -> `transcript_queue.jsonl` -> 再按来源分流 | 找源阶段不下载、不转写。 |
+| 主题找源 + 转文稿（连续流程） | 对齐 4 项前置 -> 宽召回 -> `source_cards.jsonl` -> `transcript_queue.jsonl` -> 按各来源回到对应路由行 -> Markdown | 找完源直接接转文稿，不中途确认；只在开始前问范围、筛选、subagents 权限。 |
 | 未知来源 | 先检查来源、访问权限、字幕和最终资产类型 | 不要直接下载或转写。 |
 
 路线不确定时再读：`references/route-table.md`。
@@ -102,6 +140,10 @@ baidu_netdisk_listennote
 主题找源必须读：`references/video-source-research.md` 和 `references/source-card-contract.md`。
 
 转写结果进入最终 Markdown 前必须按 `references/proofreading-rules.md` 做清洗与校对；校对只修可读性、术语、断句和明显识别错误，不改写、不总结、不新增观点。
+
+公开视频字幕在"用途与输出限定"前提下可直接用作个人学习素材。只有当字幕完全不存在（auto-caption 也没有）、或来源本身有访问限制（付费墙/DRM/未授权）时才停止或改路线。不要因为"这是公开平台"就默认回避字幕。
+
+路径不确定时必须读：`references/path-policy.md`。最终成品进 `已校对/`，所有 source cards、queue、manifest、字幕缓存、音频、状态和 audit 默认进 `~/Desktop/media to text/_tmp/<task-id>/`，不要散落在当前线程目录。
 
 ## 交付规则
 
@@ -191,6 +233,7 @@ python3 <skill-root>/scripts/validate_package_safety.py
 - 平台视频 Markdown 保留原链接或足够来源信息。
 - 本地录音 JSONL 每行有时间戳和正文。
 - `_tmp/` 没有需要长期保留但还没转移的唯一内容。
+- 当前线程 `work/`、`outputs/` 或 cwd 没有遗留应归入长期 `_tmp/<task-id>/` 的过程文件。
 - 最终稿标记为 `baidu_netdisk_listennote`。
 - 找源任务的 `source_cards.jsonl` 和 `transcript_queue.jsonl` 都通过校验。
 

@@ -155,6 +155,13 @@ winget install Gyan.FFmpeg
 
 这个文件不提交到 GitHub。公开仓库只提供 `config.example.json` 作为模板。
 
+这个 Skill 是长期工作流，不默认使用当前 Codex / Claude Code 线程的 `work/` 或 `outputs/` 作为任务目录。除非用户明确说只是临时测试，否则：
+
+```text
+过程文件：~/Desktop/media to text/_tmp/<task-id>/
+最终文稿：~/Desktop/media to text/已校对/
+```
+
 ## 路由规则
 
 - 只下载、不转文稿的任务，默认把媒体保存到 `~/Downloads`。
@@ -163,6 +170,7 @@ winget install Gyan.FFmpeg
 - 转写引擎固定为百度网盘听记。
 - 百度听记不可用时，停止任务并说明卡点。
 - 不使用 Whisper、faster-whisper、MLX Whisper 或其他本地 ASR 作为备用路线。
+- YouTube 等公开来源如果字幕复制受限，不要直接停止；改走临时音频和百度网盘听记。百度听记也不可用时才停止。
 
 最终 Markdown 需要按 `references/proofreading-rules.md` 清洗校对：修正明显转写错误、术语、断句和无意义口癖，但不改写原意、不扩写、不用摘要替代正文。
 

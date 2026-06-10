@@ -94,8 +94,8 @@ transcript queue 可选字段：
 在项目根目录校验：
 
 ```bash
-python3 scripts/validate_source_cards.py _tmp/<task-id>/source_cards.jsonl
-python3 scripts/validate_source_cards.py --queue _tmp/<task-id>/transcript_queue.jsonl
+python3 scripts/validate_source_cards.py "~/Desktop/media to text/_tmp/<task-id>/source_cards.jsonl"
+python3 scripts/validate_source_cards.py --queue "~/Desktop/media to text/_tmp/<task-id>/transcript_queue.jsonl"
 ```
 
 平台和 route_hint 对应关系：

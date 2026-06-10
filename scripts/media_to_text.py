@@ -29,7 +29,7 @@ def classify(value: str) -> str:
 
 
 ROUTES = {
-    "youtube": "先抓平台字幕；没有可用字幕时才临时下载媒体。",
+    "youtube": "先检查可用字幕；如果字幕复制受限或不可用，不要停止，改走临时音频和百度听记。",
     "bilibili": "先建 manifest 并检查可用 subtitle_url；中文无字幕只走百度听记；百度不可用就停止。",
     "douyin": "走抖音专用下载路径；不要默认从普通 yt-dlp 开始。",
     "xiaoetong": "走小鹅通/本地媒体路线并接百度听记；不要长期保留课程视频；百度不可用就停止。",
