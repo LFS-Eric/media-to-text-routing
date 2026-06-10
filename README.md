@@ -173,6 +173,8 @@ winget install Gyan.FFmpeg
 - 最终要转写多少条
 - YouTube、Bilibili、Douyin/TikTok 等平台各找多少
 - 时间范围和语言范围
+- 视频播放量门槛
+- 账号粉丝或订阅量门槛
 - 是否排除搬运合集、营销卖课号、低质批量内容
 - 是否允许调用 subagents 并行找源
 
