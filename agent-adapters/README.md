@@ -2,7 +2,7 @@
 
 这些文件是可选增强，不是运行本 Skill 的必需条件。
 
-主动找源任务开始前，主 Agent 仍然必须先向用户确认是否允许调用 subagents。用户没有明确允许时，不要调用。
+互联网来源发现统一由 `agent-reach` 负责；本目录只提供媒体加工、交接审计与验收阶段的可选 subagent adapter。调用前仍须遵守当前环境的 subagent 授权规则。
 
 ## Claude Code
 
@@ -44,7 +44,6 @@ Codex 只在用户明确要求时 spawn subagents。调用前仍要确认 token 
 
 默认只需要：
 
-- `video-source-scout`
 - `source-auditor`
 - `verifier`
 
