@@ -31,6 +31,10 @@ BAIDU_LISTENNOTE_SCRIPT=/path/to/baidu_listennote_pipeline.py python3 scripts/ba
 ffmpeg -y -i "$input_video" -vn -ac 1 -ar 24000 -c:a aac -b:a 64k "$output_audio"
 ```
 
+平台视频进入百度前，临时音频文件名要先转成 ASCII 安全名，避免 emoji、中文标点、超长标题导致网盘创建文件失败。最终 Markdown 标题仍保留原视频标题。
+
+批量脚本的百度上传模式只用 `pcs`。未安装 `BaiduPCS-Go`、PCS 未登录或 PCS meta 解析失败时，不自动退回 web，而是记录百度失败并进入既有本地 ASR fallback。`web` 只作为显式手动诊断通道。
+
 `HTTP 500`、`HTTP 408`、`finished=0.5` 可能只是百度侧抖动。先重试或继续轮询，不要立刻判路线失败。
 
 ## 输出

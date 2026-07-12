@@ -1,6 +1,6 @@
 ---
 name: media-to-text-routing
-description: 当用户要把音频或视频变成长期可保存、可搜索、可阅读的文字资产时使用，包括 YouTube/Bilibili/Douyin/小鹅通/本地录音、逐字稿、校对 Markdown、带时间戳 JSONL、百度网盘听记、source_cards/transcript_queue，或询问某个来源该走哪条转文稿路线。用户只说“转文稿”“逐字稿”“校对 Markdown”“视频找源并转文字”“百度听记”“为什么不用本地 ASR”时也要触发。
+description: 媒体获取与文字资产的唯一 Owner。当用户要下载或保存公开视频、提取字幕、把本地或在线音视频转成临时 TXT/SRT，或整理为长期可搜索的 Markdown/时间戳 JSONL 时使用。用户只说“转成文字”时默认长期成稿；明确说临时、原始字幕、TXT/SRT 时才走基础短路线。主题搜索、候选视频、平台元数据、评论和调研阶段临时读字幕由 agent-reach 负责，确定 URL 后交给本 Skill。
 ---
 
 # 音视频转文稿路由
@@ -19,7 +19,7 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 
 把不同来源的音频、视频，稳定转成长期可用的文字资产。
 
-这里的目标不是“下载视频”，也不是“跑一次语音识别”，而是判断最稳路线：
+本 Skill 同时负责媒体文件获取和文字加工，但按完成标准选择最短路线：
 
 ```text
 输入是什么
@@ -34,41 +34,15 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 
 执行前先分清 5 件事：
 
-1. 用户要的是长期文字资产、临时下载，还是只找候选来源？
+1. 用户要的是只下载、临时 TXT/SRT，还是长期文字资产？只找候选来源交给 `agent-reach`。
 2. 来源是什么：YouTube、Bilibili、Douyin、小鹅通、本地文件、未知网页，还是一个主题？
 3. 最终要什么：只要 Markdown、Markdown + JSONL，还是 source queue？
-4. 百度网盘听记是否可用？
+4. 长期成稿时百度网盘听记是否可用；不可用时本机既有 ASR 是否可作为 fallback？
 5. 最终文件放哪里？
 
 如果用户只是说“下载这个视频”“临时保存一下”，默认只下载到 `~/Downloads`，不要擅自升级成转文稿项目。
 
-如果用户要"帮我找某主题的视频再转文稿"，这是**一个连续流程**：找源 → 直接接转文稿 → 输出 Markdown。找源完成后不停下来确认，直接按 queue 跑完到最终文稿。
-
-**找源开始之前必须先与用户对齐这 4 项，每次都要主动确认 —— 即便用户已经在前面说过，也要把他给的值重新列出来让他点头确认，不要默认"上次说过就算数"**：
-
-1. 时间范围（例：近一年 / 近三个月 / 不限）
-2. 硬筛选标准（播放量阈值、UP 主或频道粉丝量、语言、平台范围等）
-3. 范围 / 配额（要多少候选、覆盖几个平台）
-4. 是否允许调用 subagents
-
-确认时格式参考：
-
-> 我准备按这些条件找源，请确认：
-> - 时间范围：<用户给的值 或 "未指定，请补充">
-> - 筛选标准：…
-> - 候选数量 / 平台范围：…
-> - 是否允许调用 subagents：…（见下方利弊说明）
->
-> 全部确认无误后我会直接跑到最终 Markdown，中途不再停下来等确认。
-
-第 4 项 subagents 询问时给用户看明确利弊：
-
-- **调用的好处**：并行宽召回更快、覆盖面更广；原始搜索结果和抓回的网页留在子上下文，主对话保持干净，后续追问不被噪音挤压。
-- **调用的代价**：总 token 成本更高（N 个子上下文并行就是 N 倍）；过程不可见、不可中途纠偏，跑偏要跑完才知道；Codex 下每次调用都要手动批准，会打断节奏。
-
-> Codex 平台下 subagents 必须经用户明确许可才能调用，所以这一问是强制的。Claude Code 默认也按此处理，保持两端行为一致。
-
-4 项都明确确认后再开始跑，并按 `references/video-source-research.md` 执行找源，产出 `source_cards.jsonl` 和 `transcript_queue.jsonl`，**之后直到 Markdown 落盘不再中途停下来确认**，直接按 queue 里每条来源回到本路由表对应行，逐条跑到最终文稿。
+如果用户要“找某主题的视频并整理成文稿”，先由 `agent-reach` 完成发现、筛选和 `source_cards.jsonl`；它把确定 URL 或 `transcript_queue.jsonl` 交给本 Skill。本 Skill 从获取媒体或字幕开始，直接跑到约定产物。
 
 ## 默认配置
 
@@ -90,13 +64,13 @@ description: 当用户要把音频或视频变成长期可保存、可搜索、�
 
 完整路径规则见：`references/path-policy.md`。无论当前线程有没有项目目录，都不要默认把转文稿过程文件写进 Codex 线程的 `work/`、`outputs/` 或当前 cwd；除非用户明确说这是临时测试。
 
-默认转写引擎只有一个：
+长期成稿默认引擎：
 
 ```text
 baidu_netdisk_listennote
 ```
 
-如果百度听记不可用、未授权、后端缺失、上传失败且无法恢复，直接停止任务并说明卡点。不要自动切到本地 ASR，不要用 Whisper、faster-whisper、MLX Whisper 顶上。
+百度听记不可用、未授权或上传失败且无法恢复时，使用 `scripts/local_asr.py` 调用 `~/.venvs/asr` 和已有缓存模型；该脚本强制离线，不安装依赖、不下载模型。本地结果仍必须进入校对与验收。临时 TXT/SRT 则优先平台字幕，无字幕直接使用该本地短路线。
 
 ## 默认保存位置
 
@@ -125,23 +99,31 @@ baidu_netdisk_listennote
 
 | 来源 | 默认路线 | 关键取舍 |
 |---|---|---|
-| YouTube | 字幕可用 -> 直接整理为 Markdown；无字幕 -> 临时音频 -> 百度听记 -> Markdown | 个人学习用途下，字幕可直接用；只有彻底没字幕才走百度。 |
-| Bilibili | manifest -> 检查可用 `subtitle_url` -> 临时音频 -> 百度听记 -> Markdown | 不信 `subtitle_count`；中文无字幕默认百度听记；百度不可用就停止。 |
-| Bilibili 主题包 | source cards / queue -> manifest -> 百度听记 -> import -> verify -> cleanup | 最终平铺到 `已校对/视频/<主题名>/Bilibili/`，不按 UP 主拆层。 |
-| Douyin 单条 | 抖音专用下载 -> 临时媒体 -> 百度听记 -> Markdown | 不默认走普通 `yt-dlp`；百度不可用就停止。 |
+| 只下载确定 URL | `download_media.py` -> `~/Downloads` 或指定目录 | 默认单视频；只有显式 `--playlist` 才下载播放列表；不升级为转稿。 |
+| 临时 TXT/SRT | 平台字幕优先；没有字幕 -> `local_asr.py` | 只做一次性基础输出，不进入长期库；默认 TXT，明确要字幕才加 SRT。 |
+| YouTube | 单条或少量确定链接：`youtube_subtitle_pipeline.py` -> Markdown；主题队列：`youtube_queue_runner.py` 按队列逐条跑，达到目标数量立即停止；彻底无字幕 -> 临时音频 -> 百度听记 -> Markdown | 个人学习用途下，字幕可直接用；主题批量不要一次性盲跑全部 URL；bot check / no formats 先按字幕路线修正参数，不直接跳百度。 |
+| Bilibili | Agent Reach 用 bili/OpenCLI 做发现；本 Skill 检查可用 `subtitle_url` -> 低码率安全音频 -> 百度听记或本地 fallback -> Markdown | 不信 `subtitle_count`；不在本 Skill 重复维护主题发现。 |
+| Bilibili 主题包 | source cards / queue -> manifest -> 低码率安全音频 -> 百度听记 -> import -> verify -> cleanup | 最终平铺到 `已校对/视频/<主题名>/Bilibili/`，不按 UP 主拆层；上传百度的临时音频名必须 ASCII 安全。 |
+| Douyin 单条 | 抖音专用下载 -> 临时媒体 -> 百度听记或本地 fallback -> Markdown | 不默认走普通 `yt-dlp`。 |
 | Douyin 作者批量 | 作者页/短链 -> `sec_uid` -> manifest -> 分批 audit -> Markdown | 支持按 `aweme_id` 断点续跑；成功后清理临时媒体。 |
 | 小鹅通 | 课程页/本地课程媒体 -> 专用采集或音频提取 -> 百度听记 -> 精校 Markdown | 不长期保留课程视频。 |
-| 本地录音/本地视频 | 轻量音频 -> 百度听记 -> 校对 Markdown + JSONL | 只走百度听记；JSONL 必须保留时间戳和正文。 |
-| 主题找源 + 转文稿（连续流程） | 对齐 4 项前置 -> 宽召回 -> `source_cards.jsonl` -> `transcript_queue.jsonl` -> 按各来源回到对应路由行 -> Markdown | 找完源直接接转文稿，不中途确认；只在开始前问范围、筛选、subagents 权限。 |
+| 本地录音/本地视频 | 轻量音频 -> 百度听记，失败走本地 ASR -> 校对 Markdown + JSONL | JSONL 必须保留时间戳和正文。 |
+| 主题找源 + 转文稿 | Agent Reach -> `source_cards.jsonl` / 确定 URL -> 本 Skill 按来源处理 | 发现与平台判断归 Agent Reach；保存与正式产物归本 Skill。 |
 | 未知来源 | 先检查来源、访问权限、字幕和最终资产类型 | 不要直接下载或转写。 |
 
 路线不确定时再读：`references/route-table.md`。
 
-主题找源必须读：`references/video-source-research.md` 和 `references/source-card-contract.md`。
+消费主题来源队列时读：`references/video-source-research.md` 和 `references/source-card-contract.md`。
 
 转写结果进入最终 Markdown 前必须按 `references/proofreading-rules.md` 做清洗与校对；校对只修可读性、术语、断句和明显识别错误，不改写、不总结、不新增观点。
 
+长期产物统一状态机：所有平台字幕、百度结果和本地 ASR 先写入任务 `_tmp` 并标记 `draft_requires_proofreading`；Agent 完成校对验收后，必须通过 `asset_state.promote` 写入 `proofread_verified`，才能进入正式目录。不得把 raw/draft 直接标成 final。
+
 公开视频字幕在"用途与输出限定"前提下可直接用作个人学习素材。只有当字幕完全不存在（auto-caption 也没有）、或来源本身有访问限制（付费墙/DRM/未授权）时才停止或改路线。不要因为"这是公开平台"就默认回避字幕。
+
+YouTube 单条字幕路线默认走 `scripts/youtube_subtitle_pipeline.py`。YouTube 主题队列必须优先走 `scripts/youtube_queue_runner.py`：从 `transcript_queue.jsonl` 逐条调用字幕管线，设置 `--target-count` 和 `--timeout-sec`，达到目标 Markdown 数量立刻停止。不要为了 5 条成品一次性盲跑 10 条以上 URL。
+
+遇到 "Sign in to confirm you're not a bot"、"Only images are available"、视频格式不可用、网页字幕复制受限时，不要切到 AppleScript、Chrome UI、Invidious 或 `youtube-transcript-api` 反复试；先使用 `yt-dlp --cookies-from-browser chrome --skip-download --ignore-no-formats-error --write-subs --write-auto-subs`。只有该路线确认没有字幕文件输出，才进入临时音频 -> 百度听记。
 
 路径不确定时必须读：`references/path-policy.md`。最终成品进 `已校对/`，所有 source cards、queue、manifest、字幕缓存、音频、状态和 audit 默认进 `~/Desktop/media to text/_tmp/<task-id>/`，不要散落在当前线程目录。
 
@@ -194,9 +176,9 @@ Cookies
 Login Data
 ```
 
-默认已把百度网盘听记视为授权路线：可以在支持的平台读取本机百度网盘登录态到内存，并上传派生音频做听记。macOS 支持读取 `BaiduNetdisk.app` 登录态；Windows 暂不承诺读取百度网盘桌面客户端 Cookie，优先使用 BaiduPCS-Go 或 Chrome 网页登录态。不要让用户把 Cookie、密码、token 粘贴进聊天、代码或文档。
+默认已把百度网盘听记视为授权路线：可以在支持的平台读取本机百度网盘登录态到内存，并上传派生音频做听记。批量交付默认要求 `BaiduPCS-Go` 可执行且已登录；macOS 可用 `BaiduNetdisk.app` 登录态辅助种入 PCS。Chrome / web 上传只作为显式手动诊断通道，不进入默认批量 SOP。不要让用户把 Cookie、密码、token 粘贴进聊天、代码或文档。
 
-默认配置不允许本地 ASR fallback。百度听记不可用时停止，不要换成本地转写。
+本地 ASR 只使用 `~/.venvs/asr` 与已缓存模型。禁止为 fallback 安装依赖或下载模型；找不到既有引擎时明确停止。
 
 不绕过付费墙、DRM 或访问控制。小鹅通路线默认建立在用户已有课程权限上。
 
@@ -206,6 +188,12 @@ Login Data
 
 ```text
 <skill-root>/scripts/baidu_listennote_pipeline.py
+<skill-root>/scripts/download_media.py
+<skill-root>/scripts/local_asr.py
+<skill-root>/scripts/douyin_download.py
+<skill-root>/scripts/youtube_subtitle_pipeline.py
+<skill-root>/scripts/youtube_long_form.py
+<skill-root>/scripts/youtube_queue_runner.py
 <skill-root>/scripts/bilibili_pipeline.py
 <skill-root>/scripts/douyin_batch_to_markdown.py
 <skill-root>/scripts/validate_source_cards.py
@@ -234,12 +222,39 @@ python3 <skill-root>/scripts/validate_package_safety.py
 - 本地录音 JSONL 每行有时间戳和正文。
 - `_tmp/` 没有需要长期保留但还没转移的唯一内容。
 - 当前线程 `work/`、`outputs/` 或 cwd 没有遗留应归入长期 `_tmp/<task-id>/` 的过程文件。
-- 最终稿标记为 `baidu_netdisk_listennote`。
+- 最终稿标记为实际路线：YouTube 字幕为 `yt-dlp_youtube_subtitles`；百度听记为 `baidu_netdisk_listennote`。
 - 找源任务的 `source_cards.jsonl` 和 `transcript_queue.jsonl` 都通过校验。
 
 ## 不适用场景
 
-- 用户只是要下载/保存视频文件。
-- 已经有文稿，用户要教材化、截图、DOCX 或同步飞书；这不是本 Skill 范围，交给相应的文稿整理或文档导出流程。
-- 用户只想找候选链接，不转写；先走视频来源研究。
+- 已经有文稿，用户只要 DOCX 或同步飞书：调用对应文档 Skill，不在这里重复封装。
+- 用户只想搜索候选、读评论或比较频道，不产生本地文件：交给 `agent-reach`。
 - 和音视频转文字资产无关的任务。
+
+
+## User-Learned Best Practices & Constraints
+
+<!-- skill-evolution:start -->
+
+### Preferences
+
+- 校对稿优先修正错听、断句、术语和段落结构；不要把校对等同于翻译。
+- 复盘转文稿流程时，优先沉淀可删掉的游移步骤，避免下次重复做低收益探测。
+
+### Fixes
+
+- 成稿语言默认保持原音频/原字幕语言：用户说逐字稿、校对 Markdown、稿、文稿时，不要因为用户用中文提需求、视频标题含翻译版、或页面有中文字幕，就擅自改写成中文翻译稿。只有用户明确说翻译、中文稿、双语稿或中英对照，才改变语言。
+- 小鹅通单条课程页默认没有可用字幕；识别为小鹅通后，不再把 get_subtitle_url 或字幕探测作为默认路线，只在用户明确要求查字幕时才做诊断。
+- 百度听记生成最终 Markdown 前，必须对原始 JSONL 或初稿做一轮高频英文/缩写 token 审计，优先修正 ASR 常见错听，如 gbt->GPT、codecs/codec->Codex、ei/AA->AI、su->SEO、acu->AEO、mony/gi mony->Gemini、mate journey->Midjourney。
+
+### Custom Prompts
+
+- 校对百度听记稿时，先扫英文和缩写 token：输出高频词、可疑词和修正规则，再生成最终 Markdown。
+
+### Constraints
+
+- 对话语言和交付物语言必须分开判断：默认中文回复用户，但最终 Markdown 的正文语言由原始音频/字幕决定。
+- 小鹅通转文稿的默认最短路径是：确认当前登录态可访问课程页 -> 调用课程/回放接口拿 lookback 媒体线路 -> 抽取轻量语音音频 -> 百度网盘听记 -> 按 proofreading-rules 校对成最终 Markdown。
+- 高频 token 审计要在最终落稿前完成：统计英文 token 频次，列出可疑低频/异常 token，结合上下文定点替换；不确定的术语不要硬改，可保留并标注 [疑似：...]。
+
+<!-- skill-evolution:end -->

@@ -21,6 +21,8 @@ from urllib.parse import parse_qs, urlparse
 
 from mtr_config import final_video_root, tmp_root
 from mtr_platform import VENV_DIR, venv_python
+from local_fallback import run_local_fallback
+from asset_state import DRAFT, is_verified_final
 
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -46,6 +48,10 @@ COOKIE_NAMES = {
 
 INVALID_FILENAME_CHARS = r'[\\/:*?"<>|]+'
 VIDEO_SUFFIXES = {".mp4", ".m4v", ".mov", ".mkv", ".webm"}
+
+
+class BaiduRouteError(RuntimeError):
+    """Expected Baidu route/subprocess failure eligible for local fallback."""
 
 
 def reexec_in_skill_venv() -> None:
@@ -512,7 +518,7 @@ def find_existing_final_markdown(aweme_id: str) -> pathlib.Path | None:
             head = path.read_text(encoding="utf-8", errors="ignore")[:2000]
         except OSError:
             continue
-        if needle in head:
+        if needle in head and is_verified_final(path):
             return path
     return None
 
@@ -542,7 +548,7 @@ def write_markdown(
         f"作者：{author_name}\n"
         f"内容日期：{publish_date}\n"
         "日期类型：发布时间\n"
-        f"转写方式：{method}\n"
+        f"转写方式：{method}\n{DRAFT}\n说明：按 proofreading-rules 校对后通过 promote gate 才能进入正式目录。\n"
         f"原始入口：{resolved_url}\n\n"
         f"# {title}\n\n"
         f"{body}"
@@ -635,7 +641,7 @@ def run_baidu_transcribe(
         if attempt < 3:
             time.sleep(5 * attempt)
     if code != 0:
-        raise RuntimeError(f"百度网盘听记失败，退出码 {code}：{last_error}")
+        raise BaiduRouteError(f"百度网盘听记失败，退出码 {code}：{last_error}")
     if out_jsonl.exists() and out_jsonl.stat().st_size > 0:
         return out_jsonl
 
@@ -657,7 +663,7 @@ def run_baidu_transcribe(
             },
         )
         return fallback_json
-    raise RuntimeError(f"百度听记完成后没有找到 JSONL：{out_jsonl}")
+    raise BaiduRouteError(f"百度听记完成后没有找到 JSONL：{out_jsonl}")
 
 
 def item_record(detail: dict[str, Any], author_name: str) -> dict[str, Any]:
@@ -806,7 +812,6 @@ async def process_batches(
 
     total_done = 0
     batch_no = int(status_payload.get("last_batch_no") or 0)
-    method = "Baidu Netdisk Listen Note"
 
     for start in range(0, len(pending), args.batch_size):
         batch = pending[start : start + args.batch_size]
@@ -846,18 +851,24 @@ async def process_batches(
                     entries.append(entry)
                     continue
 
-                final_path = final_markdown_path(detail, used_final_paths)
+                final_target = final_markdown_path(detail, used_final_paths)
+                final_path = paths.task_dir / "drafts" / f"{aweme_id}.draft.md"
+                final_path.parent.mkdir(parents=True, exist_ok=True)
                 if final_path.exists() and final_path.stat().st_size > 0:
-                    entry["status"] = "done"
-                    entry["output"] = str(final_path)
-                    completed.add(aweme_id)
-                    failed_records.pop(aweme_id, None)
-                    total_done += 1
+                    entry["status"] = "draft_requires_proofreading"
+                    entry["draft"] = str(final_path)
+                    entry["intended_final"] = str(final_target)
                     entries.append(entry)
                     continue
 
                 media_path = await download_video(detail, client, paths)
-                transcript_json = run_baidu_transcribe(media_path, paths, args)
+                try:
+                    transcript_json = run_baidu_transcribe(media_path, paths, args)
+                    method = "baidu_netdisk_listennote"
+                except BaiduRouteError as baidu_error:
+                    transcript_json = run_local_fallback(media_path, paths.transcript_dir, language="zh")
+                    method = "local_asr_fallback"
+                    entry["baidu_error"] = str(baidu_error)
                 write_markdown(
                     detail,
                     transcript_json,
@@ -865,12 +876,9 @@ async def process_batches(
                     resolved_url=resolved_url,
                     method=method,
                 )
-                cleanup_success_intermediates(media_path, paths, args)
-                entry["status"] = "done"
-                entry["output"] = str(final_path)
-                completed.add(aweme_id)
-                failed_records.pop(aweme_id, None)
-                total_done += 1
+                entry["status"] = "draft_requires_proofreading"
+                entry["draft"] = str(final_path)
+                entry["intended_final"] = str(final_target)
             except Exception as exc:  # noqa: BLE001
                 entry["status"] = "failed"
                 entry["error"] = str(exc)
@@ -917,7 +925,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-videos", type=int, default=0, help="本次最多处理多少条，0 为不限")
     parser.add_argument("--batch-size", type=int, default=5, help="每批处理条数，默认 5")
     parser.add_argument("--stop-after-batches", type=int, default=0, help="本次最多处理多少批，0 为不限")
-    parser.add_argument("--transcript-source", choices=("baidu",), default="baidu", help="转写来源固定为 baidu；百度不可用时停止")
+    parser.add_argument("--transcript-source", choices=("baidu-first",), default="baidu-first", help="百度优先；失败时使用本机既有 ASR")
     parser.add_argument("--ffmpeg", type=pathlib.Path, help="ffmpeg 路径，留空自动查找")
     parser.add_argument("--audio-codec", choices=("aac", "mp3"), default="aac", help="上传百度听记的临时音频编码")
     parser.add_argument("--baidu-remote-dir", default="/AI转写/inbox", help="百度网盘上传目录")

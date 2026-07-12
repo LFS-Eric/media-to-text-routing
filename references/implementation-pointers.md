@@ -11,6 +11,7 @@ Skill 根目录：
 ```text
 scripts/mtr_platform.py
 scripts/mtr_config.py
+scripts/youtube_subtitle_pipeline.py
 scripts/baidu_listennote_pipeline.py
 scripts/bilibili_pipeline.py
 scripts/douyin_batch_to_markdown.py
@@ -25,6 +26,7 @@ references/path-policy.md
 
 ```bash
 python3 scripts/doctor.py
+python3 scripts/youtube_subtitle_pipeline.py --help
 python3 scripts/baidu_listennote_pipeline.py doctor
 python3 scripts/bilibili_pipeline.py --help
 python3 scripts/douyin_batch_to_markdown.py --help

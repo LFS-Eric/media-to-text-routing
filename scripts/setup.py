@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -29,6 +30,7 @@ VENDOR_REQUIREMENTS = SKILL_ROOT / "vendor" / "douyin-downloader" / "requirement
 def ensure_config() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     payload = {
+        "schema_version": 2,
         "workspace_root": str(WORKSPACE_ROOT),
         "tmp_root": str(WORKSPACE_ROOT / "_tmp"),
         "final_video_root": str(WORKSPACE_ROOT / "已校对" / "视频"),
@@ -36,14 +38,25 @@ def ensure_config() -> None:
         "download_root": str(default_download_root()),
         "ffmpeg_path": "",
         "transcription_engine": "baidu_netdisk_listennote",
-        "allow_local_asr_fallback": False,
-        "on_baidu_unavailable": "stop",
+        "allow_local_asr_fallback": True,
+        "on_baidu_unavailable": "local_asr_fallback",
     }
-    if not CONFIG_PATH.exists():
-        CONFIG_PATH.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+    if CONFIG_PATH.exists():
+        try:
+            current = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise SystemExit(f"配置 JSON 已损坏，未覆盖原文件：{CONFIG_PATH}（{exc}）。请修复或另存后重跑 setup。") from exc
+        if int(current.get("schema_version") or 1) < 2:
+            current["allow_local_asr_fallback"] = True
+            current["on_baidu_unavailable"] = "local_asr_fallback"
+            current["schema_version"] = 2
+        payload.update(current)
+    temporary = CONFIG_PATH.with_suffix(CONFIG_PATH.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(temporary, CONFIG_PATH)
     for key in ("workspace_root", "tmp_root", "final_video_root", "final_recording_root"):
         Path(payload[key]).mkdir(parents=True, exist_ok=True)
 

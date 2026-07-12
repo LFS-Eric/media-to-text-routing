@@ -1,143 +1,79 @@
 # media-to-text-routing
 
-把音频和视频转成长期可保存、可搜索、可阅读的文字资产。
+媒体获取与文字资产的统一 Agent Skill。它负责下载确定的公开视频、提取字幕、生成一次性 TXT/SRT，以及把在线或本地音视频整理成长期可搜索的 Markdown/时间戳 JSONL。
 
-这是一个 Agent Skill，可以安装到 Codex，也可以安装到 Claude Code。它负责判断不同来源的视频或录音该走哪条转文稿路线，并尽量把最终产物收敛成 Markdown 文稿；本地录音场景也可以保留带时间戳的 JSONL。
+互联网发现由 `agent-reach` 负责：它搜索候选、读取平台元数据和评论；确定 URL 后交给本 Skill 获取和加工。
 
-默认转写路线是百度网盘听记。百度听记不可用时，任务会停止，不会自动切换到本地 ASR。
+## 输出层级
 
-## 支持的 Agent
+- 只下载：默认保存到 `~/Downloads`，不会自动升级成转稿。
+- 临时 TXT/SRT：平台字幕优先；无字幕时调用本机 `~/.venvs/asr` 和已有模型，禁止下载新模型。
+- 长期资产：字幕或百度网盘听记优先；百度不可用时使用本机既有 ASR，再执行校对、结构化和验收。
+- 用户只说“转成文字”时默认长期成稿；明确说临时、原始字幕、TXT/SRT 时走短路线。
 
-可安装到：
+DOCX、飞书和截图不在这里重复封装；需要时调用对应专项能力。
 
-- Codex
-- Claude Code
+本地 fallback 只生成带 `draft_requires_proofreading` 的 `.draft.md/.draft.jsonl`，而且 JSONL 必须有真实时间戳。Agent 按 `proofreading-rules` 完成校对和验收后，才能将其移动到正式目录。
 
-安装后的入口文件：
+所有长期路线共用同一状态机：`draft_requires_proofreading → Agent 校对验收 → promote gate → proofread_verified`。平台字幕和百度原稿也不能直接冒充 final；正式目录只接受带 `proofread_verified` 状态的资产。
 
-```text
-Codex:       ~/.codex/skills/media-to-text-routing/SKILL.md
-Claude Code: ~/.claude/skills/media-to-text-routing/SKILL.md
-```
-
-## 交给 Agent 安装
-
-可以把下面这段话交给 Codex 或 Claude Code：
-
-```text
-请从 https://github.com/LFS-Eric/media-to-text-routing 安装这个 Agent Skill。
-
-根据当前 Agent 选择正确的本地目录：
-- Codex: ~/.codex/skills/media-to-text-routing
-- Claude Code: ~/.claude/skills/media-to-text-routing
-
-安装后运行 scripts/setup.py 和 scripts/doctor.py。
-不要提交或打印任何 Cookie、token、浏览器会话、本地媒体文件或私人配置。
-```
-
-## 手动安装
-
-Codex：
+## 安装
 
 ```bash
 git clone https://github.com/LFS-Eric/media-to-text-routing.git
-mkdir -p ~/.codex/skills
-cp -R media-to-text-routing ~/.codex/skills/media-to-text-routing
+cd media-to-text-routing
+stage="$(mktemp -d)"
+rsync -a --delete \
+  --exclude='.git/' --exclude='.venv/' --exclude='__pycache__/' --exclude='*.pyc' \
+  --exclude='.cache/' --exclude='runtime/' --exclude='evolution.json' \
+  ./ "$stage/"
+python3 "$stage/scripts/validate_package_safety.py"
+mkdir -p ~/.codex/skills/media-to-text-routing
+rsync -a --delete \
+  --exclude='.venv/' --exclude='__pycache__/' --exclude='*.pyc' \
+  --exclude='.cache/' --exclude='runtime/' --exclude='evolution.json' \
+  "$stage/" ~/.codex/skills/media-to-text-routing/
+rm -rf "$stage"
 python3 ~/.codex/skills/media-to-text-routing/scripts/setup.py
-python3 ~/.codex/skills/media-to-text-routing/scripts/doctor.py
+python3 ~/.codex/skills/media-to-text-routing/scripts/doctor.py --route long
 ```
 
-Claude Code：
+Claude Code 兼容安装路径是 `~/.claude/skills/media-to-text-routing`。源码仓库是编辑权威，安装目录只是验证后同步的副本。同步协议先在临时 staging 校验，再用 `rsync --delete` 删除受管范围内的陈旧文件；排除项会保留 live overlay，不会把 Git 历史、虚拟环境、缓存或运行态复制进安装目录。
+
+`evolution.json` 是 live-local 的经验 overlay，不属于源码受管文件，也不参与源码与安装副本的一致性比较。经过验证、值得长期保留的经验已经缝合进源码 `SKILL.md` 的 `skill-evolution` 区块；同步时必须继续排除 `evolution.json`。
+
+`setup.py` 只安装 Skill 自己的下载和抖音依赖。它不会修改 `~/.venvs/asr`，也不会下载 ASR 模型。
+
+## 常用入口
 
 ```bash
-git clone https://github.com/LFS-Eric/media-to-text-routing.git
-mkdir -p ~/.claude/skills
-cp -R media-to-text-routing ~/.claude/skills/media-to-text-routing
-python3 ~/.claude/skills/media-to-text-routing/scripts/setup.py
-python3 ~/.claude/skills/media-to-text-routing/scripts/doctor.py
+# 默认单条完整视频，保存到 ~/Downloads
+python3 scripts/download_media.py "URL"
+
+# 显式下载播放列表、自定义目录/文件名、读取浏览器 Cookie 到内存
+python3 scripts/download_media.py "URL" --playlist
+python3 scripts/download_media.py "URL" --output-dir /path/to/folder --filename "名称"
+python3 scripts/download_media.py "URL" --cookies-from-browser chrome
+
+# 下载后生成一次性 TXT（无字幕场景使用本地 ASR）
+python3 scripts/download_media.py "URL" --basic-transcript
+
+# 已有本地文件，一次性 TXT/SRT；严格使用现有离线模型
+~/.venvs/asr/bin/python scripts/local_asr.py /path/to/media.mp4 --formats txt,srt
+
+# 长期工作流
+python3 scripts/youtube_subtitle_pipeline.py --help
+python3 scripts/youtube_long_form.py "YOUTUBE_URL" --task-id one-video
+python3 scripts/baidu_listennote_pipeline.py --help
+python3 scripts/bilibili_pipeline.py --help
+python3 scripts/douyin_batch_to_markdown.py --help
 ```
 
-Windows 用户如果没有 `python3`，可以试：
+YouTube 单条长期任务的无字幕链由 `youtube_long_form.py` 执行：字幕失败后下载低码率音频，随后百度听记；百度失败才进入本地 ASR 草稿。队列任务可以跳过失败候选继续，但单条入口必须完整执行这条链。
 
-```powershell
-py -3.11 scripts/setup.py
-py -3.11 scripts/doctor.py
-```
-
-## 可选：启用 subagents
-
-subagents 不是必需项。普通转文稿、下载和校对不需要启用它们。
-
-只有主动找源任务可能用到 subagents，例如“帮我找一批某主题视频并转文稿”。即使已经安装 subagents，Agent 也必须先问你是否允许调用；你没有确认时，不应自动调用。
-
-Claude Code：
-
-```bash
-mkdir -p ~/.claude/agents
-cp agent-adapters/claude/.claude/agents/video-source-scout.md ~/.claude/agents/
-cp agent-adapters/claude/.claude/agents/source-auditor.md ~/.claude/agents/
-cp agent-adapters/claude/.claude/agents/verifier.md ~/.claude/agents/
-```
-
-Codex：
-
-```bash
-mkdir -p ~/.codex/agents
-cp agent-adapters/codex/.codex/agents/video-source-scout.toml ~/.codex/agents/
-cp agent-adapters/codex/.codex/agents/source-auditor.toml ~/.codex/agents/
-cp agent-adapters/codex/.codex/agents/verifier.toml ~/.codex/agents/
-```
-
-默认建议先启用：
-
-```text
-video-source-scout
-source-auditor
-verifier
-```
-
-高级场景再启用：
-
-```text
-implementation-worker
-knowledge-indexer
-```
-
-高级 agent 文件也在 `agent-adapters/` 里，可以按需复制。
-
-复制或修改 subagent 文件后，重启当前 Agent 会话，让新配置生效。
-
-## 运行环境
-
-已验证环境：
-
-```text
-macOS + Python 3.10+ + ffmpeg + 百度网盘可用登录态
-```
-
-Windows 当前只按以下范围支持：
-
-```text
-Windows 11 + Python 3.10+ + Chrome + ffmpeg + 百度网盘可用登录态
-```
-
-如果缺少 ffmpeg：
-
-```bash
-# macOS
-brew install ffmpeg
-```
-
-```powershell
-# Windows
-winget install Gyan.FFmpeg
-```
-
-`setup.py` 会把 `yt-dlp` 等 Python 依赖安装到 Skill 自己的 `.venv` 里。
+通用下载使用 yt-dlp，默认 `--no-playlist`、MP4 合并和兼容格式选择。单条抖音链接自动走现有签名 fallback；Cookie 只在内存读取，不导出明文文件。Bilibili 的搜索、详情和字幕发现优先复用 Agent Reach 的 `bili-cli/OpenCLI`，本 Skill 负责媒体获取和正式交付。
 
 ## 工作区
-
-默认工作区：
 
 ```text
 ~/Desktop/media to text/
@@ -147,90 +83,20 @@ winget install Gyan.FFmpeg
     └── 录音/
 ```
 
-本机私人配置文件：
-
-```text
-~/.media-to-text-routing/config.json
-```
-
-这个文件不提交到 GitHub。公开仓库只提供 `config.example.json` 作为模板。
-
-这个 Skill 是长期工作流，不默认使用当前 Codex / Claude Code 线程的 `work/` 或 `outputs/` 作为任务目录。除非用户明确说只是临时测试，否则：
-
-```text
-过程文件：~/Desktop/media to text/_tmp/<task-id>/
-最终文稿：~/Desktop/media to text/已校对/
-```
-
-## 路由规则
-
-- 只下载、不转文稿的任务，默认把媒体保存到 `~/Downloads`。
-- 转文稿任务里的临时视频、音频、字幕和状态文件，放到 `<工作区>/_tmp/`。
-- 最终文字资产放到 `<工作区>/已校对/`。
-- 转写引擎固定为百度网盘听记。
-- 百度听记不可用时，停止任务并说明卡点。
-- 不使用 Whisper、faster-whisper、MLX Whisper 或其他本地 ASR 作为备用路线。
-- YouTube 等公开来源如果字幕复制受限，不要直接停止；改走临时音频和百度网盘听记。百度听记也不可用时才停止。
-
-最终 Markdown 需要按 `references/proofreading-rules.md` 清洗校对：修正明显转写错误、术语、断句和无意义口癖，但不改写原意、不扩写、不用摘要替代正文。
-
-## 主动找源
-
-如果用户只给主题，例如“帮我找一批 AI Agent 记忆系统视频并转文稿”，Skill 会先要求确认：
-
-- 最终要转写多少条
-- YouTube、Bilibili、Douyin/TikTok 等平台各找多少
-- 时间范围和语言范围
-- 视频播放量门槛
-- 账号粉丝或订阅量门槛
-- 是否排除搬运合集、营销卖课号、低质批量内容
-- 是否允许调用 subagents 并行找源
-
-缺少任意一项时，Agent 应先要求用户补齐或确认推荐值，不能直接开始搜索。
-
-找源阶段只产出 `source_cards.jsonl` 和 `transcript_queue.jsonl`，不下载、不转写。队列通过校验后，再按平台进入转文稿路线。
+私人配置位于 `~/.media-to-text-routing/config.json`。转稿过程文件进入 `_tmp/<task-id>/`；最终长期文稿进入 `已校对/`；明确下载的媒体进入 `~/Downloads` 或用户指定目录。
 
 ## 验证
 
-首次使用前运行：
-
-```bash
-python3 scripts/setup.py
-python3 scripts/doctor.py
-```
-
-发布或修改前运行：
-
 ```bash
 python3 scripts/validate_package_safety.py
-python3 -m py_compile scripts/*.py
+python3 -m py_compile scripts/*.py tests/*.py
+python3 tests/run_all.py
 ```
+
+验证源码与安装副本一致时，只比较受管文件；必须排除 `.git/`、`.venv/`、缓存、运行态和 `evolution.json`。目录时间戳不作为一致性证据，使用相对路径与 SHA-256 比较。
 
 ## 安全边界
 
-不要提交：
+不要提交或打印浏览器 Cookie、百度凭据、密码、token、`.env`、浏览器会话、本地媒体和私人配置。不绕过付费墙、DRM 或访问控制。
 
-```text
-.venv/
-.venv-py312/
-_tmp/
-已校对/
-browser_session/
-Cookies
-Login Data
-.env
-*.mp4
-*.m4a
-*.mp3
-*.wav
-*.cookie
-*.token
-```
-
-百度网盘必须由本机用户自己登录。不要把 Cookie、密码、token 或浏览器会话数据粘贴到聊天、代码、日志或公开文件里。
-
-## 许可证说明
-
-本 Skill 使用 MIT License，见 `LICENSE`。
-
-`vendor/douyin-downloader/` 中保留了抖音 API 客户端所需的最小代码，并保留其原 MIT license。和本 Skill 无关的上游可选组件，例如本地转写工具、服务端代码、测试和媒体素材，已经排除。
+`vendor/douyin-downloader/` 只保留抖音 API 签名客户端所需的最小 MIT 代码，不重复维护第二份 vendor 或独立运行环境。

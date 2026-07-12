@@ -29,12 +29,12 @@ def classify(value: str) -> str:
 
 
 ROUTES = {
-    "youtube": "先检查可用字幕；如果字幕复制受限或不可用，不要停止，改走临时音频和百度听记。",
-    "bilibili": "先建 manifest 并检查可用 subtitle_url；中文无字幕只走百度听记；百度不可用就停止。",
+    "youtube": "先检查可用字幕；无字幕则临时音频和百度听记，百度失败时走既有本地 ASR。",
+    "bilibili": "发现交给 Agent Reach；确定来源后检查可用 subtitle_url；无字幕优先百度听记，失败时走既有本地 ASR。",
     "douyin": "走抖音专用下载路径；不要默认从普通 yt-dlp 开始。",
-    "xiaoetong": "走小鹅通/本地媒体路线并接百度听记；不要长期保留课程视频；百度不可用就停止。",
+    "xiaoetong": "走小鹅通/本地媒体路线并接百度听记；不要长期保留课程视频；失败时可用既有本地 ASR。",
     "unknown-web": "先检查来源、访问权限、字幕情况和最终资产类型，再决定是否下载。",
-    "local-or-theme": "如果是本地媒体，只走百度听记；如果是主题需求，先生成 source_cards 和 transcript_queue。",
+    "local-or-theme": "本地媒体长期稿先走百度听记，失败时运行 local_long_form.py；主题发现交给 Agent Reach，再消费 source_cards/queue。",
 }
 
 
